@@ -1,6 +1,9 @@
 User-agent: *
 Allow: /
-Disallow: /admin/
-Disallow: /report/
+Disallow: /admin
+Disallow: /report
+Disallow: /analytics
+Disallow: /win/admin
+Disallow: /api/
 
 Sitemap: https://andro.co.nz/sitemap-index.xml
