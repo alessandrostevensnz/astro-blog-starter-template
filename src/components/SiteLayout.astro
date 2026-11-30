@@ -119,13 +119,14 @@ const currentPath = Astro.url.pathname;
 
 <style is:global>
   .win-promo[hidden]{display:none!important}
-  .win-promo{display:flex;align-items:stretch;background:#1e211f;color:#f7f4ec;height:76px;overflow:hidden;width:100%}
+  .win-promo{position:relative;display:flex;align-items:stretch;background:#1e211f;color:#f7f4ec;height:76px;overflow:hidden;width:100%}
   .win-promo-link{display:flex;align-items:center;overflow:hidden;flex:1;min-width:0;color:inherit;text-decoration:none}
   .win-promo-track{display:flex;width:max-content;flex:none;animation:win-promo-scroll 48s linear infinite}
   .win-promo-repeat{display:flex;align-items:center;gap:38px;padding-right:38px;white-space:nowrap;font-size:11px;letter-spacing:.15em;color:#bda67e}
   .win-promo-repeat strong{font-family:Manrope,sans-serif;font-size:32px;font-weight:300;letter-spacing:-.045em;color:#f7f4ec}
   .win-promo-repeat em{font-family:Georgia,serif;color:#bda67e;font-weight:400}
-  .win-promo-pause{background:transparent;color:#bda67e;border:0;border-left:1px solid #ffffff30;width:44px;flex:none;cursor:pointer}
+  .win-promo-pause{position:absolute;z-index:1;right:0;top:0;height:100%;width:44px;background:#1e211f;color:#bda67e;border:0;border-left:1px solid #ffffff30;cursor:pointer;clip-path:inset(50%);pointer-events:none}
+  .win-promo-pause:focus-visible{clip-path:none;pointer-events:auto;outline:2px solid #bda67e;outline-offset:-3px}
   .win-promo.is-paused .win-promo-track{animation-play-state:paused}
   @keyframes win-promo-scroll{to{transform:translateX(-50%)}}
   @media(max-width:680px){.win-promo{height:60px}.win-promo-repeat strong{font-size:25px}.win-promo-repeat{gap:24px;padding-right:24px}}
