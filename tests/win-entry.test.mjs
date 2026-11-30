@@ -290,7 +290,7 @@ test('Google Ads reports only saved giveaway events with advertising permission'
   assert.equal(allowed.conversions().length, 0, 'No conversion on page load');
   allowed.save();
   assert.equal(allowed.conversions().length, 1);
-  assert.equal(allowed.conversions()[0][2].send_to, 'AW-18498787519/1-3yCLzxysIdEL-x9PRE');
+  assert.equal(allowed.conversions()[0][2].send_to, 'AW-18498787519/l-3yCLzxysIdEL-x9PRE');
   assert.deepEqual(Object.keys(allowed.conversions()[0][2]), ['send_to'], 'Never include contact or form information');
   allowed.storage.set('andro_ads_measurement_v1','denied');
   allowed.save();
