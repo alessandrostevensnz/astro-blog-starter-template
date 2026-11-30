@@ -56,8 +56,16 @@
       }
     }
   }
-  // The later, manually configured successful-entry conversion must check this.
+  // Only report a confirmed new giveaway entry, never a page load or submit click.
   window.androGoogleAdsAllowed = () => active && choice() === 'granted';
+  if (/^\/win\/?$/.test(location.pathname)) {
+    document.addEventListener('andro:win-entry-saved', () => {
+      if (!window.androGoogleAdsAllowed() || typeof window.gtag !== 'function') return;
+      try {
+        window.gtag('event', 'conversion', {send_to:'AW-18498787519/1-3yCLzxysIdEL-x9PRE'});
+      } catch { /* Measurement failure must not affect the saved entry. */ }
+    });
+  }
   function refresh() {
     const value = choice();
     if (value === 'granted') enable(); else disable();

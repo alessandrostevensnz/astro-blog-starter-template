@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { winState, winAuditReady, winEntryWasCreated, validateWinEntry, sameOriginPost, randomOffset } from '../src/lib/win.ts';
 
 const env = {
@@ -168,7 +169,10 @@ test('confirmation is shown only for a newly saved D1 giveaway entry', () => {
   assert.equal(winEntryWasCreated({ success: true }), false, 'Missing write acknowledgement is not a successful save');
   assert.equal(winEntryWasCreated(undefined), false);
   const endpoint = readFileSync(new URL('../src/pages/api/win/entry.ts', import.meta.url), 'utf8');
-  assert.ok(endpoint.includes('if (winEntryWasCreated(inserted)) return json({ success: true });'));
+  assert.ok(endpoint.includes('if (winEntryWasCreated(inserted)) return json({ success: true, entrySaved: true });'));
+  assert.ok(endpoint.includes("if (form.get('website')) return json({ success: true });"), 'Honeypot must not report an actual saved entry');
+  const page = readFileSync(new URL('../src/pages/win.astro', import.meta.url), 'utf8');
+  assert.ok(page.includes("if (data.success === true && data.entrySaved === true) document.dispatchEvent(new Event('andro:win-entry-saved'));"));
   assert.ok(endpoint.includes('inserted?.meta?.changes === 0'));
   assert.ok(endpoint.includes(' }, 409);'), 'Ignored inserts must return a non-success response');
   assert.ok(endpoint.includes(' }, 503);'), 'Unconfirmed inserts must fail closed');
@@ -257,4 +261,46 @@ test('Cloudflare config contains the intended ANDRO D1 binding', () => {
   assert.equal(config.vars?.WIN_DRAW_AT, '2026-12-25T12:00:00+13:00');
   assert.ok(!Object.keys(config.vars ?? {}).some(key => /turnstile_secret|report_password/i.test(key)), 'private secrets must not be committed to wrangler vars');
   assert.ok(!Object.keys(config).some(key => /turnstile_secret|report_password/i.test(key)), 'secrets must not be committed to wrangler.json');
+});
+
+test('Google Ads reports only saved giveaway events with advertising permission', () => {
+  const component = readFileSync(new URL('../src/components/GoogleAdsConsent.astro', import.meta.url), 'utf8');
+  const source = component.match(/<script is:inline>([\s\S]*?)<\/script>/)[1];
+  const setup = (permission, pathname='/win', gpc=false, dnt='0') => {
+    const events = new Map();
+    const storage = new Map(permission ? [['andro_ads_measurement_v1', permission]] : []);
+    const scripts = [];
+    const location = { pathname, search:'', hostname:'andro.co.nz' };
+    const document = {
+      readyState:'loading', cookie:'',
+      createElement: () => ({}),
+      head:{ appendChild: script => scripts.push(script) },
+      addEventListener: (name, cb) => events.set(name, cb),
+    };
+    const window = { addEventListener() {}, doNotTrack:dnt };
+    window.top = window;
+    runInNewContext(source, { window, document, location, URLSearchParams,
+      navigator:{globalPrivacyControl:gpc, doNotTrack:dnt},
+      localStorage:{getItem:key=>storage.get(key)??null, setItem:(key,value)=>storage.set(key,value)} });
+    const conversions = () => Array.from(window.dataLayer || []).filter(a=>a[0]==='event' && a[1]==='conversion');
+    return {window, events, scripts, conversions, storage, save:()=>events.get('andro:win-entry-saved')?.()};
+  };
+  const allowed = setup('granted');
+  assert.equal(allowed.scripts.length, 1);
+  assert.equal(allowed.conversions().length, 0, 'No conversion on page load');
+  allowed.save();
+  assert.equal(allowed.conversions().length, 1);
+  assert.equal(allowed.conversions()[0][2].send_to, 'AW-18498787519/1-3yCLzxysIdEL-x9PRE');
+  assert.deepEqual(Object.keys(allowed.conversions()[0][2]), ['send_to'], 'Never include contact or form information');
+  allowed.storage.set('andro_ads_measurement_v1','denied');
+  allowed.save();
+  assert.equal(allowed.conversions().length, 1, 'Revocation blocks further events');
+  for (const blocked of [setup('denied'), setup(null), setup('granted','/win',true), setup('granted','/win',false,'1')]) {
+    blocked.save();
+    assert.equal(blocked.scripts.length, 0);
+    assert.equal(blocked.conversions().length, 0);
+  }
+  const homepage = setup('granted','/');
+  homepage.save();
+  assert.equal(homepage.conversions().length, 0);
 });

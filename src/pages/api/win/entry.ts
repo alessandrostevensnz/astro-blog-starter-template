@@ -50,7 +50,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       'INSERT OR IGNORE INTO win_entries (id, created_at, full_name, email, phone, suburb, property_role, service_type, work_details, marketing_opt_in) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
     ).bind(crypto.randomUUID(), new Date().toISOString(), entry.full_name, entry.email, entry.phone, entry.suburb,
       entry.property_role, entry.service_type, entry.work_details, entry.marketing_opt_in).run();
-    if (winEntryWasCreated(inserted)) return json({ success: true });
+    if (winEntryWasCreated(inserted)) return json({ success: true, entrySaved: true });
     // INSERT OR IGNORE can succeed without saving anything, for example when
     // an email was already entered. Never show a false receipt confirmation.
     if (inserted?.success === true && inserted?.meta?.changes === 0) {
