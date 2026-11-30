@@ -1,0 +1,116 @@
+<!-- Google Ads tag: basic consent mode, optional measurement only. -->
+<script is:inline>
+(() => {
+  if (window.top !== window || new URLSearchParams(location.search).has('androCmsPreview')) return;
+  const key = 'andro_ads_measurement_v1';
+  const tagId = 'AW-18498787519';
+  const blocked = () => navigator.globalPrivacyControl === true || navigator.doNotTrack === '1' || window.doNotTrack === '1';
+  const choice = () => {
+    if (blocked()) return 'denied';
+    try {
+      const saved = localStorage.getItem(key);
+      if (saved === 'granted' || saved === 'denied') return saved;
+      // Respect earlier analytics opt-outs until an explicit separate choice is made.
+      if (localStorage.getItem('andro_analytics_optout') === '1') return 'denied';
+      return 'unset';
+    } catch { return 'denied'; }
+  };
+  let loaded = false;
+  let active = false;
+  let banner = null;
+  const denied = {ad_storage:'denied', ad_user_data:'denied', ad_personalization:'denied', analytics_storage:'denied'};
+  const granted = {...denied, ad_storage:'granted'};
+  function enable() {
+    if (choice() !== 'granted' || active) return;
+    if (!loaded) {
+      window.dataLayer = window.dataLayer || [];
+      window.gtag = window.gtag || function(){ window.dataLayer.push(arguments); };
+      window.gtag('consent', 'default', denied);
+      window.gtag('set', 'ads_data_redaction', true);
+      window.gtag('set', 'allow_ad_personalization_signals', false);
+      window.gtag('set', 'allow_google_signals', false);
+      window.gtag('consent', 'update', granted);
+      window.gtag('js', new Date());
+      window.gtag('config', tagId, {allow_ad_personalization_signals:false, allow_google_signals:false});
+      const script = document.createElement('script');
+      script.async = true;
+      script.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(tagId);
+      document.head.appendChild(script);
+      loaded = true;
+    } else {
+      window.gtag('consent', 'update', granted);
+    }
+    active = true;
+  }
+  function disable() {
+    if (!active) return;
+    active = false;
+    // A previously loaded tag must receive the revocation immediately.
+    window.gtag('consent', 'update', denied);
+    // Clear accessible first-party Ads measurement cookies (not application cookies).
+    for (const cookie of document.cookie.split(';')) {
+      const name = cookie.split('=')[0].trim();
+      if (!/^_gcl_/.test(name)) continue;
+      for (const domain of ['', '; domain=' + location.hostname, '; domain=.andro.co.nz']) {
+        document.cookie = name + '=; max-age=0; path=/' + domain;
+      }
+    }
+  }
+  // The later, manually configured successful-entry conversion must check this.
+  window.androGoogleAdsAllowed = () => active && choice() === 'granted';
+  function refresh() {
+    const value = choice();
+    if (value === 'granted') enable(); else disable();
+    if (banner) banner.hidden = value !== 'unset';
+    const state = document.getElementById('andro-ads-privacy-state');
+    if (state) state.textContent = blocked()
+      ? 'Your browser privacy signal disables Google Ads measurement.'
+      : value === 'granted' ? 'Google Ads measurement is allowed on this browser.'
+      : value === 'denied' ? 'Google Ads measurement is disabled on this browser.'
+      : 'Google Ads measurement is disabled until you allow it.';
+    document.querySelectorAll('[data-andro-ads-choice]').forEach(button => {
+      button.setAttribute('aria-pressed', String(button.dataset.androAdsChoice === value));
+      if (blocked() && button.dataset.androAdsChoice === 'granted') button.disabled = true;
+    });
+  }
+  function setChoice(value) {
+    if (value !== 'granted' && value !== 'denied') return;
+    if (value === 'granted' && blocked()) return;
+    const wasActive = active;
+    try { localStorage.setItem(key, value); } catch { return; }
+    refresh();
+    // Start a fresh page without the Google library on withdrawal.
+    if (wasActive && value === 'denied') location.reload();
+  }
+  function mount() {
+    if (choice() === 'unset' && !/^\/website-privacy\/?$/.test(location.pathname)) {
+      banner = document.createElement('aside');
+      banner.className = 'andro-ads-consent';
+      banner.setAttribute('aria-label', 'Optional advertising measurement');
+      banner.innerHTML = '<p><strong>Optional ad measurement</strong></p><p>Allow Google Ads cookies to help us measure which ads work? Your choice will not affect your giveaway entry. <a href="/website-privacy/">Privacy &amp; choices</a></p><div class="andro-ads-actions"><button type="button" data-andro-ads-choice="granted">Allow</button><button type="button" data-andro-ads-choice="denied">Decline</button></div>';
+      document.body.appendChild(banner);
+    }
+    document.querySelectorAll('[data-andro-ads-choice]').forEach(button => {
+      button.addEventListener('click', () => setChoice(button.dataset.androAdsChoice));
+    });
+    refresh();
+  }
+  if (choice() === 'granted') enable();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount, {once:true});
+  else mount();
+  window.addEventListener('storage', event => {
+    if (event.key === key || event.key === 'andro_analytics_optout' || event.key === null) refresh();
+  });
+  window.addEventListener('pageshow', refresh);
+})();
+</script>
+<style is:global>
+  .andro-ads-consent { position:fixed; z-index:90; bottom:16px; right:16px; width:min(370px, calc(100vw - 32px)); box-sizing:border-box; background:#fbfaf7; color:#242622; border:1px solid #d5d1c8; padding:16px 18px; box-shadow:0 4px 24px #0002; font:13px/1.5 Arial,sans-serif; }
+  .andro-ads-consent[hidden] { display:none !important; }
+  .andro-ads-consent p { margin:0 0 8px; }
+  .andro-ads-consent a { color:inherit; text-decoration:underline; text-underline-offset:2px; }
+  .andro-ads-actions { display:flex; gap:8px; }
+  .andro-ads-actions button { flex:1; background:#fff; color:#242622; border:1px solid #242622; padding:10px; min-height:44px; font:600 13px Arial,sans-serif; cursor:pointer; }
+  .andro-ads-actions button:first-child { background:#242622; color:#fff; }
+  @media(max-width:480px) { .andro-ads-consent { bottom:max(10px,env(safe-area-inset-bottom)); right:10px; width:calc(100vw - 20px); padding:12px; } }
+</style>

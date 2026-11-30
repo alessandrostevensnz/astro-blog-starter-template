@@ -1,14 +1,22 @@
 ---
 import SiteLayout from '../components/SiteLayout.astro';
 ---
-<SiteLayout title="Website privacy | ANDRO" description="Information about ANDRO's aggregate website analytics and your choices.">
+<SiteLayout title="Website privacy | ANDRO" description="Information about ANDRO's website analytics, optional Google Ads measurement and your choices.">
 <section style="max-width:850px;margin:auto;padding:70px 24px">
   <h1>Website privacy &amp; analytics.</h1>
   <p>Andro Construction Limited uses first-party website analytics to understand which pages are viewed, broad traffic sources, approximate device types and competition form completions. Analytics stores daily aggregate counts, not visitor names, contact details, full referring URLs, individual browsing profiles or IP addresses. Cloudflare processes web requests and uses IP addresses for security and abuse prevention.</p>
-  <p>Your browser stores a short inactivity timer and a broad traffic-source category to estimate visits, plus your analytics preference if you choose one. Your browser's Global Privacy Control or Do Not Track setting is respected. Analytics data is not used to link your browsing activity to your competition entry or contact details.</p>
-  <p>Opt out of this analytics on this browser at any time:</p>
+  <p>Your browser stores a short inactivity timer and a broad traffic-source category to estimate visits, plus your analytics preference if you choose one. Your browser's Global Privacy Control or Do Not Track setting is respected. Our first-party aggregate analytics is not used to link your browsing activity to your competition entry or contact details.</p>
+  <p>Opt out of ANDRO's first-party analytics on this browser at any time:</p>
   <button id="privacy-toggle" type="button" style="background:#242622;color:white;border:0;padding:14px 20px;cursor:pointer">Turn off analytics</button>
   <p id="privacy-state" role="status"></p>
+  <h2>Optional Google Ads measurement</h2>
+  <p>With your permission, ANDRO uses Google's advertising tag to understand visits and completed actions that result from our ads, and to measure campaign performance. Google may receive page URLs, referrer information, ad-click and browser or device identifiers, IP addresses and conversion events, and may read or set advertising measurement cookies. Google may process this information outside New Zealand. See <a href="https://policies.google.com/privacy">Google's Privacy Policy</a> and <a href="https://policies.google.com/technologies/partner-sites">how Google uses information from partner sites</a>.</p>
+  <p>Our tag is configured for measurement, not personalised advertising, and does not send your competition form answers or contact details as enhanced conversion data. Advertising measurement is optional, is separate from email marketing consent, and is not required to enter the giveaway or use our website. Your choice is saved on this browser; you can change it here at any time. Browser Global Privacy Control and Do Not Track signals override permission.</p>
+  <p id="andro-ads-privacy-state" role="status">Google Ads measurement is disabled unless you allow it.</p>
+  <div style="display:flex;flex-wrap:wrap;gap:12px">
+    <button type="button" data-andro-ads-choice="granted" style="background:#242622;color:white;border:1px solid #242622;padding:14px 20px;cursor:pointer">Allow Google Ads measurement</button>
+    <button type="button" data-andro-ads-choice="denied" style="background:white;color:#242622;border:1px solid #242622;padding:14px 20px;cursor:pointer">Decline Google Ads measurement</button>
+  </div>
   <p>See our <a href="/win/privacy/">competition privacy notice</a> for information about competition entries and marketing consent. For privacy questions, <a href="/contact/">contact ANDRO</a>.</p>
 </section>
 <script is:inline>
