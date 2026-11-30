@@ -1,0 +1,47 @@
+---
+import BaseHead from '../components/BaseHead.astro';
+import { responsivePhoto } from '../lib/optimized-images';
+import { siteFooter } from '../data/site';
+---
+<!doctype html>
+<html lang="en-NZ">
+  <head>
+    <BaseHead title="Page not found | ANDRO Construction + Projects" description="The requested page could not be found. Return to the ANDRO website or contact our team." />
+    <meta name="robots" content="noindex, follow" />
+    <meta name="theme-color" content="#fbfaf7" />
+  </head>
+  <body class="error-body">
+    <main class="error-page">
+      <a class="error-brand" href="/" aria-label="ANDRO home">
+        <img {...responsivePhoto(siteFooter.logo.src, '130px', 'small')} alt={siteFooter.logo.alt} width="130" height="130" />
+        <span>ANDRO</span>
+        <small>Construction + Projects</small>
+      </a>
+      <p class="error-eyebrow">Error 404</p>
+      <h1>Page not found.</h1>
+      <p class="error-copy">The page you are looking for may have moved or no longer exists.</p>
+      <div class="error-actions">
+        <a class="error-primary" href="/">Back to home</a>
+        <a class="error-secondary" href="/contact/">Contact us</a>
+      </div>
+      <p class="error-footer">ANDRO Construction Limited · Auckland, New Zealand</p>
+    </main>
+  </body>
+</html>
+<style>
+  .error-body { margin: 0; background: #fbfaf7; color: #202320; }
+  .error-page { box-sizing: border-box; min-height: 100svh; width: 100%; max-width: 760px; margin: 0 auto; padding: 48px 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .error-brand { color: inherit; display: flex; flex-direction: column; align-items: center; gap: 6px; text-decoration: none; margin-bottom: 46px; }
+  .error-brand img { width: 130px; height: 130px; object-fit: contain; }
+  .error-brand span { font-size: 29px; letter-spacing: .3em; margin-right: -.3em; }
+  .error-brand small { font-size: 11px; text-transform: uppercase; letter-spacing: .12em; }
+  .error-eyebrow { color: #8e7547; font-size: 12px; text-transform: uppercase; letter-spacing: .2em; margin: 0 0 10px; }
+  h1 { color: #202320; font-size: clamp(38px, 8vw, 64px); font-weight: 400; line-height: 1.1; margin: 0 0 20px; letter-spacing: -.045em; }
+  .error-copy { max-width: 430px; font-size: 16px; line-height: 1.65; margin: 0 0 32px; }
+  .error-actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+  .error-actions a { display: inline-flex; min-height: 48px; padding: 0 24px; align-items: center; justify-content: center; text-decoration: none; font-size: 14px; border: 1px solid #202320; }
+  .error-primary { background: #202320; color: #fbfaf7; }
+  .error-secondary { color: #202320; background: transparent; }
+  .error-actions a:focus-visible, .error-brand:focus-visible { outline: 2px solid #8e7547; outline-offset: 4px; }
+  .error-footer { color: #6c6e67; font-size: 12px; margin: 48px 0 0; }
+</style>
