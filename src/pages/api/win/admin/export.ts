@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { noStoreHeaders } from '../../../../lib/win';
+import { noStoreHeaders } from '../../../../lib/win.ts';
 export const prerender = false;
 function cell(value: unknown): string {
   let raw = String(value ?? '').replace(/\r\n?/g, '\n');
@@ -11,7 +11,7 @@ export const GET: APIRoute = async ({ locals }) => {
   const env = (locals as any).runtime?.env ?? {};
   if (!env.WIN_DB?.prepare) return new Response('Database unavailable', { status: 503, headers: noStoreHeaders() });
   try {
-    const rows = await env.WIN_DB.prepare('SELECT id, created_at, full_name, email, phone, suburb, property_role, service_type, work_details, marketing_opt_in, status, selected_at FROM win_entries ORDER BY created_at ASC').all();
+    const rows = await env.WIN_DB.prepare('SELECT e.id, e.created_at, e.full_name, e.email, e.phone, e.suburb, e.property_role, e.service_type, e.work_details, e.marketing_opt_in, e.status, e.selected_at FROM win_entries e WHERE NOT EXISTS (SELECT 1 FROM win_entry_exclusions x WHERE x.entry_id=e.id) ORDER BY e.created_at ASC').all();
     // Preserve the original export even if the optional Meta ledger is absent.
     let forms = new Map<string,string>();
     try {

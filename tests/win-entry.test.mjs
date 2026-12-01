@@ -304,3 +304,69 @@ test('Google Ads reports only saved giveaway events with advertising permission'
   homepage.save();
   assert.equal(homepage.conversions().length, 0);
 });
+
+test('open-period test removal is audited, preserves other entries, and excludes the test from CSV', async () => {
+  const { POST } = await import('../src/pages/api/win/admin/remove-test.ts');
+  const { GET } = await import('../src/pages/api/win/admin/export.ts');
+  const { DatabaseSync } = await import('node:sqlite');
+  const { randomUUID } = await import('node:crypto');
+  const sqlite = new DatabaseSync(':memory:');
+  try {
+    sqlite.exec('PRAGMA foreign_keys=ON');
+    for (const name of ['0001_win_entries.sql','0002_win_draw_audit.sql','0003_win_meta_leads.sql']) {
+      sqlite.exec(readFileSync(new URL('../migrations/'+name,import.meta.url),'utf8'));
+    }
+    const db = {
+      prepare(sql) {
+        let args = [];
+        const stmt = sqlite.prepare(sql);
+        return {
+          bind(...values) {args=values;return this;},
+          async first(){return stmt.get(...args)??null;},
+          async all(){return {success:true,results:stmt.all(...args)};},
+          async run(){return {success:true,meta:{changes:Number(stmt.run(...args).changes)}};}
+        };
+      },
+      async batch(statements){
+        sqlite.exec('BEGIN');
+        try{
+          const results=[];
+          for(const statement of statements) results.push(await statement.run());
+          sqlite.exec('COMMIT');return results;
+        }catch(e){sqlite.exec('ROLLBACK');throw e;}
+      }
+    };
+    const now = Date.now();
+    const iso = ms => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
+    const runtime = {...env,WIN_DB:db,WIN_OPEN_AT:iso(now-60000),WIN_CLOSE_AT:iso(now+60000),WIN_DRAW_AT:iso(now+120000)};
+    const insert = sqlite.prepare("INSERT INTO win_entries (id,created_at,full_name,email,phone,suburb,property_role,service_type,work_details,marketing_opt_in) VALUES (?,?,?,?,?,?,?,?,?,1)");
+    const testId=randomUUID(), realId=randomUUID();
+    insert.run(testId,new Date(now).toISOString(),'Promoter Test','test@example.nz','0211234567','Auckland','Owner','Handyman work','');
+    insert.run(realId,new Date(now).toISOString(),'Genuine Entrant','real@example.nz','0211234567','Auckland','Owner','Handyman work','');
+    const send=(id,confirmation='test-entry',origin='https://andro.co.nz',flags={})=>POST({request:new Request('https://andro.co.nz/api/win/admin/remove-test',{method:'POST',headers:{Origin:origin},body:new URLSearchParams({entry_id:id,confirmation})}),locals:{runtime:{env:{...runtime,...flags}}}});
+    assert.equal((await send(testId,'wrong')).status,400);
+    assert.equal((await send(testId,'test-entry','https://other.example')).status,403);
+    assert.equal((await send(randomUUID())).status,404);
+    assert.equal((await send(testId,'test-entry','https://andro.co.nz',{WIN_ENTRIES_ENABLED:'false'})).status,403);
+    assert.equal((await send(testId,'test-entry','https://andro.co.nz',{WIN_OPEN_AT:iso(now-120000),WIN_CLOSE_AT:iso(now-60000)})).status,403);
+    assert.equal((await send(testId)).status,303);
+    assert.equal((await send(testId)).status,409);
+    assert.equal(Number(sqlite.prepare('SELECT count(*) AS n FROM win_entries').get().n),2,'Never delete original entries');
+    assert.equal(sqlite.prepare('SELECT entry_id FROM win_entry_exclusions').get().entry_id,testId);
+    assert.equal(sqlite.prepare('SELECT reason FROM win_draw_events').get().reason,'Promoter test entry (not eligible for draw)');
+    const eligible=sqlite.prepare("SELECT id FROM win_entries e WHERE e.status='valid' AND NOT EXISTS (SELECT 1 FROM win_entry_exclusions x WHERE x.entry_id=e.id)").all();
+    assert.deepEqual(eligible.map(x=>x.id),[realId]);
+    const csv=await GET({locals:{runtime:{env:runtime}}});
+    assert.equal(csv.status,200);
+    const body=await csv.text();
+    assert.match(body,/real@example.nz/);
+    assert.doesNotMatch(body,/test@example.nz/);
+    sqlite.prepare("UPDATE win_entries SET status='winner' WHERE id=?").run(realId);
+    assert.equal((await send(realId)).status,409);
+    const dashboard=readFileSync(new URL('../src/pages/win/admin/index.astro',import.meta.url),'utf8');
+    assert.ok(dashboard.includes('Remove test entry'));
+    assert.ok(dashboard.includes('data-confirm-test-removal'));
+    assert.ok(dashboard.includes('Removed / excluded entries'));
+    assert.ok(dashboard.includes("hidden={excludedIds.includes(entry.id)}"));
+  }finally{sqlite.close();}
+});
