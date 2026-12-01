@@ -11,6 +11,9 @@ const configuredCampaign = winState(env);
 const auditReady = configuredCampaign.phase === 'setup' ? false : await winAuditReady(env);
 const campaign: WinState = auditReady ? configuredCampaign : { phase: 'setup' };
 const isOpen = campaign.phase === 'open';
+// Only share a fixed public URL; never include entrant details or the current URL's ad click IDs.
+const shareUrl = 'https://andro.co.nz/win?utm_source=entrant_share&utm_medium=referral&utm_campaign=win_a_day';
+const shareText = "ANDRO's Auckland Christmas giveaway: enter free for a chance to win up to 8 hours of on-site labour. Materials excluded. T&Cs apply.";
 // Display the approved Christmas dates even while entries remain disabled.
 // The entry form and draw still depend only on winState's fail-closed checks.
 const configuredDate = (value: unknown) =>
@@ -80,8 +83,25 @@ const promoterAddress = typeof env.WIN_BUSINESS_POSTAL_ADDRESS === 'string' && e
           <div class="win-check"><label><input type="checkbox" name="marketing" value="yes" /><span>Yes! Let me know when the next opportunity to win or save money on my property comes around. I'd hate to miss out on exclusive offers from ANDRO. I can unsubscribe at any time. <small style="display:block;margin-top:5px;font-size:0.92em;color:#64605a">Email updates only. Your choice does not affect your entry.</small></span></label></div>
           <div class="cf-turnstile" data-sitekey={campaign.turnstileSiteKey} data-action="andro-win-entry"></div>
           <button id="win-submit" class="win-submit" type="submit">SUBMIT MY FREE ENTRY</button>
-          <p class="win-status" id="win-status" role="status" aria-live="polite"></p>
         </form>
+        <p class="win-status" id="win-status" role="status" aria-live="polite"></p>
+        <section id="win-share" class="win-share" aria-labelledby="win-share-title" data-share-url={shareUrl} data-share-text={shareText} hidden>
+          <p class="win-share-kicker">SPREAD THE WORD</p>
+          <h3 id="win-share-title" tabindex="-1">You're in the draw!</h3>
+          <p>Know someone who could use a free day of labour around their property? Share this Christmas giveaway with them.</p>
+          <div class="win-share-actions">
+            <button type="button" id="win-native-share" class="win-share-primary" hidden>Share with friends</button>
+            <a href={'https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(shareUrl)} target="_blank" rel="noopener noreferrer">Share on Facebook</a>
+            <a href={'https://wa.me/?text=' + encodeURIComponent(shareText + ' ' + shareUrl)} target="_blank" rel="noopener noreferrer">Share on WhatsApp</a>
+            <button type="button" id="win-copy-share">Copy giveaway link</button>
+          </div>
+          <div id="win-share-fallback" hidden>
+            <label for="win-share-link">Copy or share this link:</label>
+            <input id="win-share-link" value={shareUrl} readonly />
+          </div>
+          <p id="win-share-status" class="win-share-status" role="status" aria-live="polite"></p>
+          <small>Sharing is completely optional and does not affect your chances of winning.</small>
+        </section>
         <script is:inline src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
       </>}
     </div>
@@ -116,10 +136,45 @@ const promoterAddress = typeof env.WIN_BUSINESS_POSTAL_ADDRESS === 'string' && e
 const form = document.querySelector<HTMLFormElement>('#win-entry');
 const status = document.querySelector<HTMLElement>('#win-status');
 const submit = document.querySelector<HTMLButtonElement>('#win-submit');
+const sharePanel = document.querySelector<HTMLElement>('#win-share');
+const shareTitle = document.querySelector<HTMLElement>('#win-share-title');
+const shareFeedback = document.querySelector<HTMLElement>('#win-share-status');
+const shareFallback = document.querySelector<HTMLElement>('#win-share-fallback');
+const shareInput = document.querySelector<HTMLInputElement>('#win-share-link');
+const nativeShare = document.querySelector<HTMLButtonElement>('#win-native-share');
+const copyShare = document.querySelector<HTMLButtonElement>('#win-copy-share');
+const publicShareUrl = sharePanel?.dataset.shareUrl || '';
+const publicShareText = sharePanel?.dataset.shareText || '';
+if (nativeShare && typeof navigator.share === 'function') nativeShare.hidden = false;
+
+nativeShare?.addEventListener('click', async () => {
+  if (!publicShareUrl || typeof navigator.share !== 'function') return;
+  try {
+    await navigator.share({ title: 'ANDRO | Win a Day', text: publicShareText, url: publicShareUrl });
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') return;
+    if (shareFeedback) shareFeedback.textContent = 'Choose Facebook, WhatsApp or copy the giveaway link below.';
+  }
+});
+copyShare?.addEventListener('click', async () => {
+  if (!publicShareUrl) return;
+  try {
+    if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+    await navigator.clipboard.writeText(publicShareUrl);
+    if (shareFeedback) shareFeedback.textContent = 'Giveaway link copied!';
+  } catch {
+    if (shareFallback) shareFallback.hidden = false;
+    shareInput?.focus();
+    shareInput?.select();
+    if (shareFeedback) shareFeedback.textContent = 'Copy the selected link to share it.';
+  }
+});
+
 form?.addEventListener('submit', async event => {
   event.preventDefault();
-  if (!form.reportValidity() || !status || !submit) return;
+  if (form.hidden || submit?.disabled || !form.reportValidity() || !status || !submit) return;
   submit.disabled = true;
+  status.classList.remove('win-success');
   status.textContent = 'Submitting your entry…';
   try {
     const response = await fetch('/api/win/entry', {
@@ -133,7 +188,16 @@ form?.addEventListener('submit', async event => {
     form.reset();
     status.textContent = 'Thanks for entering! Your submission has been received.';
     status.classList.add('win-success');
-    if (data.success === true && data.entrySaved === true) document.dispatchEvent(new Event('andro:win-entry-saved'));
+    if (data.success === true && data.entrySaved === true) {
+      document.dispatchEvent(new Event('andro:win-entry-saved'));
+      // Only a confirmed new database entry reveals the sharing prompt.
+      if (sharePanel) {
+        form.hidden = true;
+        sharePanel.hidden = false;
+        shareTitle?.focus();
+      }
+      return;
+    }
     if (typeof (window as any).turnstile?.reset === 'function') (window as any).turnstile.reset();
   } catch (error) {
     status.textContent = error instanceof Error ? error.message : 'Unable to submit right now.';
@@ -154,6 +218,24 @@ form?.addEventListener('submit', async event => {
 .win-panel{padding:44px;background:#fff;border:1px solid #e3ded5;box-shadow:0 14px 45px #40342108}.win-panel h2,.win-terms h2{font-size:clamp(40px,4vw,60px);font-weight:300;letter-spacing:-.06em;line-height:1.05;margin:0 0 23px}.win-key-conditions{font-size:13px;line-height:1.7;color:#49483e;background:#f6f3ec;padding:12px 16px;border-left:3px solid #9a845e;margin-bottom:18px}.win-key-conditions a{text-decoration:underline;text-underline-offset:3px}
 .win-holiday-schedule{border-left:3px solid #b89e72;background:#f8f5ef;padding:12px 16px;font-size:13px;line-height:1.75;color:#554e45;margin:0 0 24px}
 .win-form{display:grid;gap:21px}.win-two{display:grid;grid-template-columns:1fr 1fr;gap:18px}.win-form label{display:block;font-size:12px;font-weight:600;color:#49453e;line-height:1.6}.win-form input:not([type=checkbox]),.win-form textarea,.win-form select{width:100%;margin-top:8px;border:1px solid #d5d1c8;background:#fff;color:#24221d;min-height:49px;padding:12px 13px;outline-offset:2px;border-radius:0;font-size:16px}.win-form textarea{min-height:120px;resize:vertical}.win-check{margin-top:-4px}.win-check label{display:flex;gap:12px;font-weight:400;align-items:start;line-height:1.65}.win-check input{margin-top:5px;accent-color:#9c8054;min-width:17px;min-height:17px}.win-check a,.win-terms a{text-decoration:underline;text-underline-offset:3px}.win-submit{background:#242622;color:white;border:0;padding:18px;font-size:12px;font-weight:700;letter-spacing:.12em;cursor:pointer;min-height:55px}.win-submit:hover{background:#937647}.win-submit:disabled{opacity:.5;cursor:wait}.win-status{min-height:26px;color:#a13828;font-size:13px}.win-success{color:#225d40}.win-alert{border-left:3px solid #b89e72;padding:18px;background:#f7f3ec;line-height:1.7}.win-hidden{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;left:-10000px!important}
+.win-form[hidden],.win-share[hidden],.win-share [hidden]{display:none!important}
+.win-share{margin-top:10px;padding:25px;border:1px solid #d9cebc;background:#f8f5ef;overflow-wrap:anywhere;color:#292923}
+.win-share-kicker{font-size:10px;letter-spacing:.18em;font-weight:700;color:#80673f;margin:0 0 12px}
+.win-share h3{font-size:clamp(26px,3vw,36px);font-weight:400;letter-spacing:-.045em;line-height:1.15;margin:0 0 12px}
+.win-share h3:focus{outline-offset:5px}
+.win-share p:not(.win-share-kicker){font-size:14px;line-height:1.7;margin:0 0 18px}
+.win-share-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:18px 0 12px}
+.win-share-actions a,.win-share-actions button{display:flex;align-items:center;justify-content:center;text-align:center;min-height:48px;padding:12px;border:1px solid #c8b99f;background:#fff;color:#242622;font-family:inherit;font-size:13px;font-weight:600;line-height:1.4;cursor:pointer;text-decoration:none;border-radius:0}
+.win-share-actions a:hover,.win-share-actions button:hover{background:#eee7da}
+.win-share-actions :focus-visible{outline:2px solid #80673f;outline-offset:3px}
+.win-share-actions .win-share-primary{grid-column:1/-1;background:#242622;border-color:#242622;color:white}
+.win-share-actions .win-share-primary:hover{background:#715c3c}
+#win-copy-share{grid-column:1/-1}
+.win-share small,.win-share label{display:block;font-size:12px;line-height:1.65;color:#64605a}
+.win-share input{width:100%;padding:10px;border:1px solid #c8b99f;margin-top:6px;font-size:16px;color:#242622;background:#fff}
+.win-share .win-share-status{font-size:12px!important;color:#225d40;margin:8px 0!important}
+.win-share-status:empty{display:none}
+@media(max-width:550px){.win-share{padding:18px}.win-share-actions{grid-template-columns:1fr}}
 .win-note{font-size:12px!important;color:#7a746a!important}.win-closing-photo{height:clamp(260px,40vw,620px);width:100%;background:#faf9f6;overflow:hidden}.win-closing-photo img{width:100%;height:100%;display:block;object-fit:contain;object-position:center}.win-terms{padding:46px 0 85px;background:#eeece6}.win-terms .shell{max-width:1040px}.win-terms p:not(.win-kicker){font-size:13px;line-height:1.85;color:#56534b;margin-bottom:15px}.win-terms h2{margin-bottom:39px}
 @media(max-width:860px){.win-columns{grid-template-columns:1fr;gap:45px}.win-main{padding:55px 0 30px}.win-panel{padding:28px}.win-hero{min-height:530px}.win-ticker{line-height:2.4}.win-terms{padding:34px 0 60px}}
 @media(max-width:550px){.win-hero h1{font-size:clamp(67px,15vw,90px)}.win-two{grid-template-columns:1fr;gap:20px}.win-hero .shell{padding-top:70px}.win-panel{padding:25px 20px}.win-ticker span{margin:0 6px}.win-hero:before{display:none}}

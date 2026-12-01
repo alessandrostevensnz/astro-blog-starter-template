@@ -370,3 +370,75 @@ test('open-period test removal is audited, preserves other entries, and excludes
     assert.ok(dashboard.includes("hidden={excludedIds.includes(entry.id)}"));
   }finally{sqlite.close();}
 });
+
+
+test('post-entry sharing is optional, uses a fixed public URL, and appears only for a saved entry', async () => {
+  const ts = await import('typescript');
+  const page = readFileSync(new URL('../src/pages/win.astro', import.meta.url), 'utf8');
+  const script = page.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const source = ts.transpileModule(script, {compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
+  const shareUrl = page.match(/const shareUrl = '([^']+)'/)[1];
+  const url = new URL(shareUrl);
+  assert.equal(url.origin + url.pathname, 'https://andro.co.nz/win');
+  assert.deepEqual([...url.searchParams.keys()].sort(), ['utm_campaign','utm_medium','utm_source']);
+  assert.ok(page.includes('data-share-text={shareText} hidden'));
+  assert.ok(page.includes('Sharing is completely optional and does not affect your chances of winning.'));
+  assert.ok(page.includes('https://www.facebook.com/sharer/sharer.php?u='));
+  assert.ok(page.includes('https://wa.me/?text='));
+  assert.ok(page.includes('rel="noopener noreferrer"'));
+
+  async function simulate(data, ok=true, clipboardWorks=true) {
+    const nodes = new Map();
+    const events = [], copied = [], shared = [];
+    for (const id of ['win-entry','win-status','win-submit','win-share','win-share-title','win-share-status','win-share-fallback','win-share-link','win-native-share','win-copy-share']) {
+      const handlers = {};
+      nodes.set('#'+id, {
+        hidden:id==='win-share'||id==='win-native-share'||id==='win-share-fallback',
+        disabled:false,textContent:'',dataset:{},handlers,
+        addEventListener:(name,cb)=>handlers[name]=cb,
+        classList:{add(){},remove(){}},
+        reportValidity:()=>true,reset(){},focus(){this.focused=true;},select(){this.selected=true;}
+      });
+    }
+    const form=nodes.get('#win-entry');
+    const panel=nodes.get('#win-share');
+    panel.dataset={shareUrl,shareText:'Enter the ANDRO Auckland giveaway'};
+    const document={
+      querySelector:id=>nodes.get(id),
+      dispatchEvent:event=>events.push(event.type),
+    };
+    const navigator={
+      share:async payload=>shared.push(payload),
+      clipboard:{writeText:async value=>{if(!clipboardWorks)throw new Error('Denied');copied.push(value);}},
+    };
+    runInNewContext(source,{document,navigator,window:{},Event,Error,
+      FormData:class {},
+      fetch:async()=>({ok,json:async()=>data})});
+    assert.equal(panel.hidden,true);
+    await form.handlers.submit({preventDefault(){}});
+    return {nodes,events,copied,shared,form,panel};
+  }
+  for(const [data,ok] of [[{error:'Duplicate entry'},false],[{success:true},true],[{success:true,entrySaved:false},true]]) {
+    const state=await simulate(data,ok);
+    assert.equal(state.panel.hidden,true);
+    assert.equal(state.form.hidden,false);
+    assert.deepEqual(state.events,[]);
+  }
+  const state=await simulate({success:true,entrySaved:true});
+  assert.equal(state.panel.hidden,false);
+  assert.equal(state.form.hidden,true);
+  assert.equal(state.nodes.get('#win-share-title').focused,true);
+  assert.deepEqual(state.events,['andro:win-entry-saved']);
+  await state.nodes.get('#win-native-share').handlers.click();
+  assert.equal(state.shared[0].url,shareUrl);
+  await state.nodes.get('#win-copy-share').handlers.click();
+  assert.deepEqual(state.copied,[shareUrl]);
+  assert.equal(state.nodes.get('#win-share-status').textContent,'Giveaway link copied!');
+  // Even a programmatically repeated submit cannot send another conversion after success.
+  await state.form.handlers.submit({preventDefault(){}});
+  assert.deepEqual(state.events,['andro:win-entry-saved']);
+  const fallback=await simulate({success:true,entrySaved:true},true,false);
+  await fallback.nodes.get('#win-copy-share').handlers.click();
+  assert.equal(fallback.nodes.get('#win-share-fallback').hidden,false);
+  assert.equal(fallback.nodes.get('#win-share-link').selected,true);
+});
