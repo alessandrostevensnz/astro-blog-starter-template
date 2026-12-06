@@ -27,13 +27,13 @@ const closeLabel = closeTime === '2026-12-25T00:00:00+13:00'
 const promoterAddress = typeof env.WIN_BUSINESS_POSTAL_ADDRESS === 'string' && env.WIN_BUSINESS_POSTAL_ADDRESS.trim().length >= 8 && env.WIN_BUSINESS_POSTAL_ADDRESS.trim().toLowerCase() !== 'pending'
   ? env.WIN_BUSINESS_POSTAL_ADDRESS.trim() : undefined;
 ---
-<SiteLayout title="Win a Day" description="Enter ANDRO's free Auckland property maintenance and handyman labour giveaway. See eligibility and promotion terms.">
+<SiteLayout title="Win a Day" description="Enter ANDRO's free Auckland building labour giveaway and get a head start on your next home improvement project. See eligibility and promotion terms.">
 <section class="win-hero">
   <img class="win-hero-photo" data-cms-image="win.photos.hero" {...responsivePhoto(winCopy.photos.hero.src, '100vw', 'hero')} alt={winCopy.photos.hero.alt} fetchpriority="high" />
   <div class="shell">
     <p class="win-kicker">ANDRO CONSTRUCTION + PROJECTS / AUCKLAND</p>
-    <p class="win-overline">Win a Builder with a Fully Equipped Van for a Full Day — Let Us Help Knock Out Your Home Repair &amp; Odd-Job List.</p>
-    <h1>WIN A DAY<br /><em>ON US.</em></h1>
+    <p class="win-overline">Be in to win</p>
+    <h1>WIN A BUILDER<br /><em>FOR A DAY.</em></h1>
     <p class="win-lead" data-cms-text data-style-key="win.heroLead">{winCopy.heroLead}</p>
     <a class="win-hero-cta" href="#enter">Enter the giveaway</a>
     <div class="win-ticker">PROPERTY MAINTENANCE <span>·</span> HANDYMAN SERVICES <span>·</span> MINOR BUILDING WORK</div>
@@ -43,8 +43,8 @@ const promoterAddress = typeof env.WIN_BUSINESS_POSTAL_ADDRESS === 'string' && e
   <div class="shell win-columns">
     <aside class="win-aside">
       <p class="win-kicker">01 / THE OPPORTUNITY</p>
-      <h2>THE JOBS THAT<br />NEVER QUITE<br /><i>GET DONE.</i></h2>
-      <p>That small repair you've been putting off. A list of maintenance jobs that keeps getting longer. An improvement that would make your property feel better.</p>
+      <h2>WIN A BUILDER<br /><i>FOR A DAY.</i></h2>
+      <p>Get a head start on your next home improvement project. Planning a new deck, kitchen, bathroom, fence, extension or renovation?</p>
       <p data-style-key="win.prizeIntro" data-cms-text>{winCopy.prizeIntro}</p>
       <div class="win-prize"><span>THE PRIZE</span><strong data-style-key="win.prizeCardHeadline">{winCopy.prizeCardHeadline}</strong><small data-cms-text data-style-key="win.prizeCardFootnote">{winCopy.prizeCardFootnote}</small></div>
       <p class="win-note" data-cms-text data-style-key="win.prizeNote">{winCopy.prizeNote}</p>
