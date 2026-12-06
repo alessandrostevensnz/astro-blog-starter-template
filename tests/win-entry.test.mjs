@@ -442,3 +442,21 @@ test('post-entry sharing is optional, uses a fixed public URL, and appears only 
   assert.equal(fallback.nodes.get('#win-share-fallback').hidden,false);
   assert.equal(fallback.nodes.get('#win-share-link').selected,true);
 });
+
+test('private advert period labels preserve confirmed form versions and mark date attribution as estimated', async () => {
+  const { winAdAttribution, WIN_AD_CHANGE_REFERENCE } = await import('../src/lib/win-ad-attribution.ts');
+  const env = { WIN_META_FORM_ID:'11111',WIN_META_SHEETS_V2_FORM_ID:'22222',WIN_META_SHEETS_V3_FORM_ID:'33333' };
+  const before = new Date(Date.parse(WIN_AD_CHANGE_REFERENCE)-1).toISOString();
+  const after = new Date(Date.parse(WIN_AD_CHANGE_REFERENCE)+1).toISOString();
+  assert.equal(winAdAttribution('11111',before,env).key,'FB-01');
+  assert.equal(winAdAttribution('22222',before,env).formVersion,'Facebook V2');
+  assert.equal(winAdAttribution('33333',before,env).key,'FB-02');
+  assert.equal(winAdAttribution('33333',WIN_AD_CHANGE_REFERENCE,env).key,'FB-03');
+  assert.equal(winAdAttribution('33333',after,env).key,'FB-03');
+  assert.match(winAdAttribution('33333',after,env).basis,/Estimated/);
+  assert.equal(winAdAttribution('33333','invalid',env).key,'FB-V3-UNKNOWN');
+  assert.equal(winAdAttribution('33333',after,{...env,WIN_AD_CHANGE_AT:'2026-12-07T00:00:00+13:00'}).key,'FB-02');
+  assert.equal(winAdAttribution('',after,env).key,'WEB');
+  assert.equal(winAdAttribution('',after,env,false).key,'UNKNOWN');
+  assert.equal(winAdAttribution('44444',after,env).key,'FB-OTHER');
+});

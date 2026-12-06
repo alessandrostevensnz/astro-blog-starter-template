@@ -1,6 +1,7 @@
 ---
 export const prerender = false;
 import { winState, nzDate } from '../../../lib/win';
+import { winAdAttribution, WIN_AD_CHANGE_REFERENCE, WIN_AD_PERIODS } from '../../../lib/win-ad-attribution.ts';
 const env = (Astro.locals as any).runtime?.env ?? {};
 const campaign = winState(env);
 const openTime = typeof env.WIN_OPEN_AT === 'string' && Number.isFinite(Date.parse(env.WIN_OPEN_AT)) ? env.WIN_OPEN_AT : undefined;
@@ -91,6 +92,27 @@ function v3Group(field: 'service_type'|'work_details') {
   return [...counts.entries()].sort((a,b)=>b[1]-a[1]);
 }
 const isV3Entry = (id:string)=>Boolean(v3FormId && metaEntryForms[id]===v3FormId);
+const adAttribution = (entry: any) => winAdAttribution(metaEntryForms[entry.id], entry.created_at, env, metaImportReady);
+const adCounts = new Map<string, {total:number; marketing:number; prospects:number}>();
+let adSummaryReady = false;
+try {
+  if (auditReady && metaImportReady) {
+    const all = await env.WIN_DB.prepare("SELECT e.created_at,e.marketing_opt_in,e.work_details,m.form_id FROM win_entries e LEFT JOIN (SELECT entry_id,MIN(form_id) AS form_id FROM win_meta_leads WHERE status='accepted' GROUP BY entry_id) m ON m.entry_id=e.id WHERE NOT EXISTS (SELECT 1 FROM win_entry_exclusions x WHERE x.entry_id=e.id)").all();
+    for (const row of all.results || []) {
+      const info = winAdAttribution(row.form_id, row.created_at, env);
+      const t = adCounts.get(info.key) || {total:0,marketing:0,prospects:0};
+      t.total++;
+      if (Number(row.marketing_opt_in) === 1) {
+        t.marketing++;
+        if (info.formVersion === 'Construction V3' && ['Yes','Maybe'].includes(row.work_details)) t.prospects++;
+      }
+      adCounts.set(info.key,t);
+    }
+    adSummaryReady = true;
+  }
+} catch { /* Reporting must never interrupt the entry dashboard or draw. */ }
+const adPeriods = WIN_AD_PERIODS.filter((p,i) => i < 4 || adCounts.has(p.key) || entries.some(e => adAttribution(e).key === p.key));
+const adChangeTime = String(env.WIN_AD_CHANGE_AT || WIN_AD_CHANGE_REFERENCE);
 const canReview = campaign.phase === 'closed' && auditReady;
 const canRemoveTest = campaign.phase === 'open' && auditReady && !winner;
 const canDraw = canReview && !!campaign.drawAt && Date.now() >= Date.parse(campaign.drawAt) && eligibleCount > 0 && !winner;
@@ -143,6 +165,12 @@ const canDraw = canReview && !!campaign.drawAt && Date.now() >= Date.parse(campa
     <button type="submit">Record exclusion and allow redraw</button>
   </form>}</div> : <div class="notice">{canDraw ? 'Eligible entries are ready for the documented random draw.' : 'The winner draw unlocks after the scheduled time, once the entry period is closed, migration 0002 has been applied and at least one eligible entry remains.'}</div>}
   <section class="panel" style="margin:24px 0">
+    <p class="eyebrow">CAMPAIGN ATTRIBUTION</p><h2>Advert &amp; signup breakdown</h2>
+    <p class="muted">Form versions are confirmed by the Facebook import ledger. Advert periods are estimates, not Meta advert IDs. The V3 split uses the reported change reference: {Number.isFinite(Date.parse(adChangeTime)) ? nzDate(adChangeTime) : 'Invalid reference time'}. Other adverts using the same form or delayed submissions cannot be distinguished by this method.</p>
+    {adSummaryReady ? <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;text-align:left"><thead><tr><th style="padding:9px">Identifier / period</th><th style="padding:9px">Active entries</th><th style="padding:9px">Email opt-ins</th><th style="padding:9px">V3 Yes / Maybe + opt-in</th></tr></thead><tbody>{adPeriods.map(p => { const t = adCounts.get(p.key) || {total:0,marketing:0,prospects:0}; return <tr style="border-top:1px solid #e8e2d9"><td style="padding:9px"><strong>{p.key}</strong> — {p.label}</td><td style="padding:9px">{t.total}</td><td style="padding:9px">{t.marketing}{t.total ? ' ('+Math.round(100*t.marketing/t.total)+'%)' : ''}</td><td style="padding:9px">{p.key==='FB-02'||p.key==='FB-03'||p.key==='FB-V3-UNKNOWN' ? t.prospects : '—'}</td></tr>; })}</tbody></table></div> : <p class="muted">Campaign totals are unavailable until the import ledger and audit database are ready.</p>}
+    <p class="muted">Counts include all active entries, not just the recent 250. Excluded entries are omitted. Identifiers do not alter eligibility or marketing consent.</p>
+  </section>
+  <section class="panel" style="margin:24px 0">
     <p class="eyebrow">CONSTRUCTION V3 / FACEBOOK INSTANT FORM</p><h2>Construction enquiries &amp; future projects</h2>
     {!v3Ready ? <p class="muted">V3 analytics is not available yet. Check the form configuration and database.</p> : <>
       <div class="stats"><div class="stat"><small>V3 entries (excluding exclusions)</small><strong>{v3Total}</strong></div><div class="stat"><small>Marketing opt-ins</small><strong>{v3Marketing}{v3Total>0?' / '+v3Total:''}</strong><small>{v3Total?Math.round(100*v3Marketing/v3Total)+'%':'—'}</small></div><div class="stat"><small>Yes / Maybe + email opt-in</small><strong>{v3Prospects}</strong></div></div>
@@ -150,8 +178,8 @@ const canDraw = canReview && !!campaign.drawAt && Date.now() >= Date.parse(campa
       <p class="muted">Project interest alone is not permission to contact someone for marketing. Only separate email opt-ins qualify; answers do not affect the draw.</p>
     </>}
   </section>
-  <div class="toolbar"><h2>Recent entries <small class="muted">(latest 250 per status)</small></h2><div class="actions"><input id="search" class="search" aria-label="Search loaded entries" placeholder="Search entries…" /><select id="v3-filter" aria-label="Filter entries"><option value="all">Active entries</option><option value="excluded">Removed / excluded entries</option><option value="v3">Construction V3</option><option value="prospect">V3 Yes / Maybe + opt-in</option><option value="marketing">Marketing opted in</option></select><a class="btn" href="/api/win/admin/export">Export active entries (CSV)</a>{canDraw && <form id="draw-form" method="POST" action="/api/win/admin/draw"><button class="primary" type="submit">Draw winner</button></form>}</div></div>
-  <div class="panel" id="entries">{entries.length === 0 ? <p class="empty">No entries yet.</p> : entries.map((entry) => <article class="record" hidden={excludedIds.includes(entry.id)} data-excluded={excludedIds.includes(entry.id)?'1':'0'} data-v3={isV3Entry(entry.id)?'1':'0'} data-marketing={!excludedIds.includes(entry.id)&&Number(entry.marketing_opt_in)===1?'1':'0'} data-prospect={isV3Entry(entry.id)&&!excludedIds.includes(entry.id)&&Number(entry.marketing_opt_in)===1&&['Yes','Maybe'].includes(entry.work_details)?'1':'0'} data-search={(entry.full_name+' '+entry.email+' '+entry.suburb+' '+entry.service_type+' '+entry.work_details).toLowerCase()}><div><h3>{entry.full_name}</h3><p><a href={'mailto:'+entry.email}>{entry.email}</a></p>{entry.phone && <p><a href={'tel:'+entry.phone}>{entry.phone}</a></p>}<p class="muted">{entry.suburb || 'Auckland eligibility to verify'} · {entry.property_role || 'Property authority to verify'}</p></div><div><p><strong>{entry.service_type || 'Work category not collected (Facebook)'}</strong></p><p class="muted">{nzDate(entry.created_at)}</p><p>Source: {metaEntryIds.includes(entry.id) ? (isV3Entry(entry.id)?'Facebook Instant Form — Construction V3':'Facebook Instant Form') : 'ANDRO website'}</p><p>Marketing: {entry.marketing_opt_in ? 'Opted in' : (metaEntryForms[entry.id] && metaEntryForms[entry.id] === String(env.WIN_META_FORM_ID) ? 'Not collected (original Facebook form)' : 'Not opted in')}</p><p>Status: {excludedIds.includes(entry.id) ? 'Excluded from draw' : entry.status}</p></div><p class="description">{isV3Entry(entry.id) ? "Larger projects in next 12 months: "+(entry.work_details||"Not answered") : (entry.work_details || "No work description provided")}</p>
+  <div class="toolbar"><h2>Recent entries <small class="muted">(latest 250 per status)</small></h2><div class="actions"><input id="search" class="search" aria-label="Search loaded entries" placeholder="Search entries…" /><select id="v3-filter" aria-label="Filter entries"><option value="all">Active entries</option><option value="excluded">Removed / excluded entries</option><option value="v3">Construction V3</option><option value="prospect">V3 Yes / Maybe + opt-in</option><option value="marketing">Marketing opted in</option>{adPeriods.map(p => <option value={'ad:'+p.key}>{p.key} — {p.label}</option>)}</select><a class="btn" href="/api/win/admin/export">Export active entries (CSV)</a>{canDraw && <form id="draw-form" method="POST" action="/api/win/admin/draw"><button class="primary" type="submit">Draw winner</button></form>}</div></div>
+  <div class="panel" id="entries">{entries.length === 0 ? <p class="empty">No entries yet.</p> : entries.map((entry) => <article class="record" hidden={excludedIds.includes(entry.id)} data-excluded={excludedIds.includes(entry.id)?'1':'0'} data-v3={isV3Entry(entry.id)?'1':'0'} data-ad-period={adAttribution(entry).key} data-marketing={!excludedIds.includes(entry.id)&&Number(entry.marketing_opt_in)===1?'1':'0'} data-prospect={isV3Entry(entry.id)&&!excludedIds.includes(entry.id)&&Number(entry.marketing_opt_in)===1&&['Yes','Maybe'].includes(entry.work_details)?'1':'0'} data-search={(entry.full_name+' '+entry.email+' '+entry.suburb+' '+entry.service_type+' '+entry.work_details).toLowerCase()}><div><h3>{entry.full_name}</h3><p><a href={'mailto:'+entry.email}>{entry.email}</a></p>{entry.phone && <p><a href={'tel:'+entry.phone}>{entry.phone}</a></p>}<p class="muted">{entry.suburb || 'Auckland eligibility to verify'} · {entry.property_role || 'Property authority to verify'}</p></div><div><p><strong>{entry.service_type || 'Work category not collected (Facebook)'}</strong></p><p class="muted">{nzDate(entry.created_at)}</p><p>Source: {metaImportReady ? (metaEntryIds.includes(entry.id) ? adAttribution(entry).formVersion : 'ANDRO website') : 'Source not verified'}</p><p><strong>{adAttribution(entry).key}</strong> — {adAttribution(entry).label}</p><p class="muted">{adAttribution(entry).basis}</p><p>Marketing: {entry.marketing_opt_in ? 'Opted in' : (metaEntryForms[entry.id] && metaEntryForms[entry.id] === String(env.WIN_META_FORM_ID) ? 'Not collected (original Facebook form)' : 'Not opted in')}</p><p>Status: {excludedIds.includes(entry.id) ? 'Excluded from draw' : entry.status}</p></div><p class="description">{isV3Entry(entry.id) ? "Larger projects in next 12 months: "+(entry.work_details||"Not answered") : (entry.work_details || "No work description provided")}</p>
   {canRemoveTest && !excludedIds.includes(entry.id) && entry.status === 'valid' && <form class="exclusion remove-test" method="POST" action="/api/win/admin/remove-test" data-confirm-test-removal>
     <input type="hidden" name="entry_id" value={entry.id} />
     <input type="hidden" name="confirmation" value="test-entry" />
@@ -185,7 +213,7 @@ const applyFilters = () => {
   const f = filter?.value || 'all';
   document.querySelectorAll<HTMLElement>('[data-search]').forEach(node => {
     const excluded = node.dataset.excluded === '1';
-    const match = f==='excluded' ? excluded : !excluded && (f==='all'||(f==='v3'&&node.dataset.v3==='1')||(f==='prospect'&&node.dataset.prospect==='1')||(f==='marketing'&&node.dataset.marketing==='1'));
+    const match = f==='excluded' ? excluded : !excluded && (f==='all'||(f==='v3'&&node.dataset.v3==='1')||(f==='prospect'&&node.dataset.prospect==='1')||(f==='marketing'&&node.dataset.marketing==='1')||(f.startsWith('ad:')&&node.dataset.adPeriod===f.slice(3)));
     node.hidden = !match || !node.dataset.search?.includes(q);
   });
 };
